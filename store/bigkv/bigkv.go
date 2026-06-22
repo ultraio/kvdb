@@ -212,11 +212,12 @@ func (s *Store) Get(ctx context.Context, key []byte) (value []byte, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(row) == 0 {
+	cells := row[s.columnName]
+	if len(row) == 0 || len(cells) == 0 {
 		return nil, store.ErrNotFound
 	}
 
-	return row[s.columnName][0].Value, nil
+	return cells[0].Value, nil
 }
 
 func (s *Store) BatchGet(ctx context.Context, keys [][]byte) *store.Iterator {
@@ -233,7 +234,11 @@ func (s *Store) BatchGet(ctx context.Context, keys [][]byte) *store.Iterator {
 	kr := store.NewIterator(ctx)
 	go func() {
 		err := s.table.ReadRows(ctx, bigtable.RowList(btKeys), func(row bigtable.Row) bool {
-			return kr.PushItem(store.KV{Key: s.withoutPrefix([]byte(row.Key())), Value: row[s.columnName][0].Value})
+			cells := row[s.columnName]
+			if len(cells) == 0 {
+				return true // skip cell-less row, keep iterating
+			}
+			return kr.PushItem(store.KV{Key: s.withoutPrefix([]byte(row.Key())), Value: cells[0].Value})
 		}, btOptions...)
 
 		if err != nil {
@@ -309,7 +314,11 @@ func (s *Store) Scan(ctx context.Context, start, exclusiveEnd []byte, limit int,
 
 	go func() {
 		err := s.table.ReadRows(ctx, rowRange, func(row bigtable.Row) bool {
-			return sit.PushItem(store.KV{s.withoutPrefix([]byte(row.Key())), row[s.columnName][0].Value})
+			cells := row[s.columnName]
+			if len(cells) == 0 {
+				return true // skip cell-less row, keep iterating
+			}
+			return sit.PushItem(store.KV{s.withoutPrefix([]byte(row.Key())), cells[0].Value})
 		}, btOptions...)
 
 		if err != nil {
@@ -333,7 +342,11 @@ func (s *Store) Prefix(ctx context.Context, prefix []byte, limit int, options ..
 
 	go func() {
 		err := s.table.ReadRows(ctx, bigtable.PrefixRange(string(prefix)), func(row bigtable.Row) bool {
-			return sit.PushItem(store.KV{s.withoutPrefix([]byte(row.Key())), row[s.columnName][0].Value})
+			cells := row[s.columnName]
+			if len(cells) == 0 {
+				return true // skip cell-less row, keep iterating
+			}
+			return sit.PushItem(store.KV{s.withoutPrefix([]byte(row.Key())), cells[0].Value})
 		}, btOptions...)
 
 		if err != nil {
@@ -361,7 +374,11 @@ func (s *Store) BatchPrefix(ctx context.Context, prefixes [][]byte, limit int, o
 
 	go func() {
 		err := s.table.ReadRows(ctx, bigtable.RowRangeList(rowRanges), func(row bigtable.Row) bool {
-			return sit.PushItem(store.KV{Key: s.withoutPrefix([]byte(row.Key())), Value: row[s.columnName][0].Value})
+			cells := row[s.columnName]
+			if len(cells) == 0 {
+				return true // skip cell-less row, keep iterating
+			}
+			return sit.PushItem(store.KV{Key: s.withoutPrefix([]byte(row.Key())), Value: cells[0].Value})
 		}, btOptions...)
 
 		if err != nil {
